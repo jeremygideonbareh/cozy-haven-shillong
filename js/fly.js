@@ -1,8 +1,7 @@
-/* The flight. Rendered frames, each with an exact map of how far every part of
-   the picture moves to the next one, so the player glides between frames
-   instead of cross-fading them. The client's real photographs sit on the same
-   tape: the room you fly through slides onto the real one, and off again.
-   WebGL2 does the gliding; without it the nearest frame is shown. */
+/* The flight: one unbroken camera move from the lane to the projector screen.
+   Rendered frames, each with an exact map of how far every part of the picture
+   moves to the next one, so the player glides between frames instead of
+   cross-fading them. WebGL2 does the gliding; without it the nearest frame is shown. */
 
 export async function loadManifest() {
   const base = 'assets/fly/';
@@ -24,21 +23,18 @@ void main(){ v=p; vec2 q=r.xy+p*r.zw; gl_Position=vec4(q.x*2.-1.,1.-q.y*2.,0.,1.
 const FRAG = `#version 300 es
 precision highp float;
 in vec2 v; out vec4 o;
-uniform sampler2D A,B,F,G; uniform vec4 ca,cb; uniform vec2 g; uniform float t,mixed,morph,vig;
+uniform sampler2D A,B,F,G; uniform vec2 g; uniform float t,mixed,vig;
 vec2 at(sampler2D s, vec2 u){ return texture(s,(clamp(u,0.,1.)*(g-1.)+.5)/g).xy; }
-float inside(vec2 u, float e){ vec2 q=min(u,1.-u); return smoothstep(-e,0.,min(q.x,q.y)); }
-float soft(vec2 u, float e){ vec2 q=min(u,1.-u); return smoothstep(-.002,e+.002,min(q.x,q.y)); }
+float inside(vec2 u){ vec2 q=min(u,1.-u); return smoothstep(-.004,0.,min(q.x,q.y)); }
 void main(){
   vec3 c;
-  if(mixed<.5) c=texture(A,ca.xy+v*ca.zw).rgb;
+  if(mixed<.5) c=texture(A,v).rgb;
   else {
     vec2 a=v,b=v;
     for(int i=0;i<4;i++){ a=v-t*at(F,a); b=v-(1.-t)*at(G,b); }
-    float k=mix(t,smoothstep(.12,.88,t),morph);
-    /* where a picture runs out, the other one takes over; softly on the way to a photograph */
-    float wa=(1.-k)*mix(inside(a,.004),soft(a,.16*t),morph)+1e-4, wb=k*mix(inside(b,.004),soft(b,.16*(1.-t)),morph)+1e-4;
-    vec2 ua=ca.xy+clamp(a,0.,1.)*ca.zw, ub=cb.xy+clamp(b,0.,1.)*cb.zw;
-    c=(texture(A,ua).rgb*wa+texture(B,ub).rgb*wb)/(wa+wb);
+    /* where a picture runs out, the other one takes over */
+    float wa=(1.-t)*inside(a)+1e-4, wb=t*inside(b)+1e-4;
+    c=(texture(A,clamp(a,0.,1.)).rgb*wa+texture(B,clamp(b,0.,1.)).rgb*wb)/(wa+wb);
   }
   vec2 q=v-.5; c*=1.-vig*clamp(dot(q,q)*1.25-.1,0.,1.);
   o=vec4(c,1.);
@@ -47,7 +43,6 @@ void main(){
 export function createFlight(canvas, { manifest, base, set, phone }) {
   const S = manifest[set];
   const N = S.count;
-  const first0 = S.n.map((_, k) => S.n.slice(0, k).reduce((a, b) => a + b, 0));
   const WINDOW = phone ? 26 : 48;
   const LANES = 6;
   const blobs = new Array(N);
@@ -58,7 +53,6 @@ export function createFlight(canvas, { manifest, base, set, phone }) {
   anchors.push(N - 1);
 
   let pos = 0, travel = 1;
-  let place = { k: 0, q: 0 };
   let cw = 1, ch = 1, scale = 1, dw = 1, dh = 1;
   let shiftX = 0, shiftY = 0, vig = 0, drawn = '', dead = false;
   let wanted = [], wantedSet = new Set(), wantedFor = -1;
@@ -69,13 +63,12 @@ export function createFlight(canvas, { manifest, base, set, phone }) {
   const gl = canvas.__gl || (canvas.__gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }));
   const ctx = gl ? null : canvas.getContext('2d', { alpha: false });
   let U = null, prog = null, flow = null, slots = [], fields = new Map();
-  const photos = S.photos.map(() => null);
   const setup = () => {
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
     prog = gl.createProgram();
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
     gl.linkProgram(prog); gl.useProgram(prog);
-    U = {}; for (const n of ['r', 'A', 'B', 'F', 'G', 'ca', 'cb', 'g', 't', 'mixed', 'morph', 'vig']) U[n] = gl.getUniformLocation(prog, n);
+    U = {}; for (const n of ['r', 'A', 'B', 'F', 'G', 'g', 't', 'mixed', 'vig']) U[n] = gl.getUniformLocation(prog, n);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     const p = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
@@ -83,10 +76,10 @@ export function createFlight(canvas, { manifest, base, set, phone }) {
     slots = [0, 1, 2, 3].map(() => ({ tex: texture(), i: -1, used: 0 }));
     fields = new Map();
   };
-  const texture = (mip) => {
+  const texture = () => {
     const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     return x;
   };
   let clockN = 0;
@@ -122,26 +115,9 @@ export function createFlight(canvas, { manifest, base, set, phone }) {
       canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
       canvas.addEventListener('webglcontextrestored', () => canvas.__again && canvas.__again());
     }
-    canvas.__again = () => { setup(); photos.fill(null); asked.clear(); drawn = ''; };
+    canvas.__again = () => { setup(); drawn = ''; };
     fetch(`${base}${set}.flow?v=${manifest.version}`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((b) => { if (b) { flow = new Int16Array(b); drawn = ''; } }).catch(() => {});
   }
-
-  /* ---- the real photographs ---- */
-  const asked = new Map();
-  const loadPhoto = (w) => {
-    if (asked.has(w)) return asked.get(w);
-    const job = fetch(`assets/img/${S.photos[w].photo}.webp`).then((r) => r.blob()).then(createImageBitmap).then((bmp) => {
-      if (dead) { bmp.close(); return; }
-      if (gl) {
-        gl.activeTexture(gl.TEXTURE4); const x = texture(true);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp); gl.generateMipmap(gl.TEXTURE_2D);
-        photos[w] = x; bmp.close();
-      } else photos[w] = bmp;
-      drawn = '';
-    }).catch(() => { asked.delete(w); });
-    asked.set(w, job);
-    return job;
-  };
 
   /* ---- loading: the frames by the playhead, then every 16th, 8th, 4th, 2nd, all ---- */
   const tries = [];
@@ -237,50 +213,26 @@ export function createFlight(canvas, { manifest, base, set, phone }) {
   });
 
   /* ---- what the playhead stands on ---- */
-  const WHOLE = [0, 0, 1, 1];
-  const mix4 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-  const scene = () => {
-    const frame = (i) => ({ frame: i, crop: WHOLE });
-    if (place.w === undefined) {
-      const at = first0[place.k] + place.q * (S.n[place.k] - 1), i = Math.min(N - 1, Math.floor(at)), t = at - i;
-      if (t < 0.004) return { a: frame(i) };
-      if (t > 0.996) return { a: frame(i + 1) };
-      return { a: frame(i), b: frame(i + 1), t, fa: 2 * i, fb: 2 * (i + 1) + 1 };
-    }
-    const w = place.w, P = S.photos[w], last = first0[w + 1] - 1, extra = 2 * N + 4 * w;
-    const photo = (c) => ({ photo: w, crop: c });
-    if (place.part === 'in') return { a: frame(last), b: photo(P.crop[0]), t: place.q, fa: extra, fb: extra + 1, morph: 1 };
-    if (place.part === 'out') return { a: photo(P.crop[1]), b: frame(last + 1), t: place.q, fa: extra + 2, fb: extra + 3, morph: 1 };
-    return { a: photo(mix4(P.crop[0], P.crop[1], place.q)) };
-  };
-  const ready = (n) => (n.photo !== undefined ? !!photos[n.photo] : bitmaps.has(n.frame));
-
   const draw = () => {
-    let c = scene();
-    if (c.b && (!ready(c.a) || !ready(c.b) || !flow || !gl)) c = { a: c.t < 0.5 ? c.a : c.b };
-    if (!ready(c.a)) {
-      const i = nearest(c.a.frame !== undefined ? c.a.frame : first0[c.a.photo + 1]);
-      if (i < 0) return false;
-      c = { a: { frame: i, crop: WHOLE } };
-    }
-    const id = (n) => (n.photo !== undefined ? 'p' + n.photo + n.crop.map((v) => v.toFixed(5)) : n.frame);
-    const key = `${id(c.a)}|${c.b ? id(c.b) + '@' + c.t.toFixed(4) : ''}|${shiftX.toFixed(1)}|${shiftY.toFixed(1)}|${vig.toFixed(2)}`;
+    let a = Math.min(N - 1, Math.floor(pos)), t = pos - a, b = a + 1;
+    if (t > 0.996) { a = b; t = 0; }
+    let mixed = t >= 0.004 && b < N;
+    if (mixed && (!bitmaps.has(a) || !bitmaps.has(b) || !flow || !gl)) { a = t < 0.5 ? a : b; mixed = false; }
+    if (!bitmaps.has(a)) { a = nearest(a); mixed = false; if (a < 0) return false; }
+    const key = `${a}|${mixed ? t.toFixed(4) : ''}|${shiftX.toFixed(1)}|${shiftY.toFixed(1)}|${vig.toFixed(2)}`;
     if (key === drawn) return true;
     drawn = key;
     const r = rect();
     if (!gl) {
-      const src = c.a.photo !== undefined ? photos[c.a.photo] : bitmaps.get(c.a.frame), k = c.a.crop;
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      ctx.drawImage(src, k[0] * src.width, k[1] * src.height, k[2] * src.width, k[3] * src.height, r.x, r.y, r.w, r.h);
+      ctx.drawImage(bitmaps.get(a), r.x, r.y, r.w, r.h);
       return true;
     }
-    const tex = (n) => (n.photo !== undefined ? photos[n.photo] : frameTex(n.frame));
-    const ta = tex(c.a), tb = c.b ? tex(c.b) : ta, fa = c.b ? fieldTex(c.fa) : null, fb = c.b ? fieldTex(c.fb) : null;
+    const ta = frameTex(a), tb = mixed ? frameTex(b) : ta, fa = mixed && fieldTex(2 * a), fb = mixed && fieldTex(2 * b + 1);
     bind(0, ta); bind(1, tb);
-    if (c.b) { bind(2, fa); bind(3, fb); }
+    if (mixed) { bind(2, fa); bind(3, fb); }
     gl.uniform4f(U.r, r.x / cw, r.y / ch, r.w / cw, r.h / ch);
-    gl.uniform4fv(U.ca, c.a.crop); gl.uniform4fv(U.cb, c.b ? c.b.crop : WHOLE);
-    gl.uniform1f(U.t, c.t || 0); gl.uniform1f(U.mixed, c.b ? 1 : 0); gl.uniform1f(U.morph, c.morph || 0); gl.uniform1f(U.vig, vig);
+    gl.uniform1f(U.t, t); gl.uniform1f(U.mixed, mixed ? 1 : 0); gl.uniform1f(U.vig, vig);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return true;
   };
@@ -295,22 +247,20 @@ export function createFlight(canvas, { manifest, base, set, phone }) {
   pumpFetch();
 
   return {
-    first, resize, tick, rect, loadPhoto,
+    first, resize, tick, rect,
     get frame() { return pos; },
     get count() { return N; },
-    get place() { return place; },
-    stats: () => ({ fetched: blobs.filter(Boolean).length, decoded: bitmaps.size, gl: !!gl, flow: !!flow, photos: photos.filter(Boolean).length }),
-    /* {k, q}: along flight k. {w, part, q}: arriving on, resting on or leaving photograph w */
+    stats: () => ({ fetched: blobs.filter(Boolean).length, decoded: bitmaps.size, gl: !!gl, flow: !!flow }),
+    /* anywhere along the film, in frames */
     seek(to) {
-      place = to;
-      const t = to.w === undefined ? first0[to.k] + to.q * (S.n[to.k] - 1) : first0[to.w + 1] - (to.part === 'in' || (to.part === 'hold' && to.q < 0.5) ? 1 : 0);
-      if (Math.abs(t - pos) > 0.01) travel = t > pos ? 1 : -1;
-      pos = t;
+      const at = Math.max(0, Math.min(N - 1, to));
+      if (Math.abs(at - pos) > 0.01) travel = at > pos ? 1 : -1;
+      pos = at;
       pumpFetch();
     },
     destroy() {
       dead = true; bitmaps.forEach((b) => b.close()); bitmaps.clear();
-      if (gl) { slots.forEach((s) => gl.deleteTexture(s.tex)); fields.forEach((x) => gl.deleteTexture(x)); photos.forEach((x) => x && gl.deleteTexture(x)); }
+      if (gl) { slots.forEach((s) => gl.deleteTexture(s.tex)); fields.forEach((x) => gl.deleteTexture(x)); }
     }
   };
 }

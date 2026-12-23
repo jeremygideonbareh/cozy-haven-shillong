@@ -1,9 +1,10 @@
 /* The story director. One damped scroll value `s` (in viewport heights) drives
    the flight, the brand, the copy, the portal and the photo
    track together; one ticker is the only thing that writes to the DOM. */
-import { loadManifest, createFlight } from './fly.js';
-import { initBooking } from './booking.js';
-import { initUI } from './ui.js';
+import { loadManifest, createFlight } from './fly.js?v=9';
+import { initBooking } from './booking.js?v=9';
+import { initUI } from './ui.js?v=9';
+import { initPhotos } from './photos.js?v=9';
 
 const root = document.documentElement;
 const motion = root.classList.contains('motion');
@@ -65,7 +66,7 @@ async function story() {
 
   const el = {
     story: $('#top'), stage: $('.stage'), canvas: $('#fly'), poster: $('.poster'), breath: $('.breath'),
-    hero: $('.story .hero'), wash: $('.wash'), h1: $('.hero h1'), tag: $('.real-tag'),
+    hero: $('.story .hero'), wash: $('.wash'), h1: $('.hero h1'),
     sky: $('.dawn-sky'), skyImg: $('.dawn-sky picture img'), cream: $('.dawn-sky .cream'), skyMist: $('.sky-mist'),
     morning: $('.morning'), portal: $('.portal'), video: $('.portal video'), tint: $('.tint'), dawn: $('.dawn'),
     mists: $$('.mist'), mcopy: $('.morning-copy'), tea: $('.tea'), teaVideo: $('.tea video'),
@@ -80,50 +81,50 @@ async function story() {
   const teaWords = words(el.mcopy), teaLede = $('.lede', el.mcopy);
 
   /* ---------------------------------------- scroll plan, in viewport heights.
-     Five flights with the four real photographs between them. Each room slides
-     onto its photograph, rests there while the view moves across it, and slides off. */
-  const FLY = [176, 54, 104, 54, 78], IN = 24, HOLD = 34, OUT = 20, PORTAL = 78, MORNING = 84, SHRINK = 74, TAIL = 6;
-  const segs = [];
-  let flyEnd = 0;
-  const push = (seg) => { seg.s0 = flyEnd; flyEnd += seg.len; seg.s1 = flyEnd; segs.push(seg); return seg; };
-  const wipes = manifest.d.photos.map((p, i) => ({ i, beat: p.beat }));
-  FLY.forEach((len, k) => {
-    push({ k, len });
-    const w = wipes[k];
-    if (!w) return;
-    w.in = push({ w: k, part: 'in', len: IN });
-    w.hold = push({ w: k, part: 'hold', len: HOLD });
-    w.out = push({ w: k, part: 'out', len: OUT });
-  });
-  /* set off gently and settle gently, so the film never jerks at a photograph */
-  const ease = (t) => lerp(t, smooth(t), 0.5);
-  const flightAt = (s) => {
-    const g = segs.find((x) => s <= x.s1) || segs[segs.length - 1];
-    const q = clamp((s - g.s0) / g.len);
-    return g.part ? { w: g.w, part: g.part, q: g.part === 'hold' ? smooth(q) : q } : { k: g.k, q: ease(q) };
+     One flight with no stops. It slows in the middle of each room, where the line
+     is read and the client's real photograph waits at the side, then drifts on. */
+  const FLY = 690, LINGER = 40, PORTAL = 78, MORNING = 84, SHRINK = 74, TAIL = 6;
+  const flyEnd = FLY;
+  /* the film moment each room is best seen at */
+  const ROOMS = [['sand', 106], ['green', 210], ['living', 386], ['kitchen', 486]];
+  const rooms = ROOMS.map(([name, f]) => ({ name, f, mid: 0, s0: 0, s1: 0, card: $(`.real-card[data-room="${name}"]`) }));
+  let film = [], at = [], heroEnd = 0, inside = [0, 1, 2, 3];
+  const find = (list, v) => { // where v falls in a rising list, as a fractional index
+    let a = 0, b = list.length - 1;
+    if (v <= list[0]) return 0;
+    if (v >= list[b]) return b;
+    while (b - a > 1) { const m = (a + b) >> 1; if (list[m] <= v) a = m; else b = m; }
+    return a + (v - list[a]) / (list[b] - list[a]);
   };
+  const read = (list, i) => { const a = Math.min(list.length - 2, Math.floor(i)); return lerp(list[a], list[a + 1], i - a); };
+  const flightAt = (s) => find(at, s);
   /* where in the scroll a moment of the 3D film sits */
-  const sOf = (f) => {
-    const all = manifest.d.f;
-    const k = Math.max(0, all.findIndex((list) => f <= list[list.length - 1]));
-    const list = all[k], i = Math.max(1, list.findIndex((v) => v >= f));
-    const at = f <= list[0] ? 0 : (i - 1 + (f - list[i - 1]) / (list[i] - list[i - 1])) / (list.length - 1);
-    let a = 0, b = 1;
-    for (let n = 0; n < 24; n++) { const m = (a + b) / 2; if (ease(m) < at) a = m; else b = m; }
-    const g = segs.find((x) => x.k === k);
-    return g.s0 + b * g.len;
+  const sOf = (f) => read(at, find(film, f));
+  /* give every frame its share of the scroll. u counts equal amounts of movement; busy moments have extra frames in between */
+  const pace = (set) => {
+    film = manifest[set].f;
+    const u = manifest[set].u, n = u[u.length - 1], reach = n * 0.062;
+    const mids = rooms.map((r) => read(u, find(film, r.f)));
+    const rest = (FLY - LINGER * rooms.length) / n;
+    const cost = u.slice(1).map((to, j) => {
+      const i = (u[j] + to) / 2;
+      let c = rest * (1 + 0.9 * (1 - sm(0, n * 0.03, i)) + 0.9 * sm(n * 0.97, n, i)); // sets off and settles gently
+      for (const m of mids) { const d = (i - m) / reach; if (Math.abs(d) < 1) c += LINGER / reach * (0.5 + 0.5 * Math.cos(Math.PI * d)); }
+      return c * (to - u[j]);
+    });
+    const k = FLY / cost.reduce((a, b) => a + b, 0);
+    at = [0];
+    cost.forEach((c) => at.push(at[at.length - 1] + c * k));
+    rooms.forEach((r) => { r.mid = sOf(r.f); r.s0 = r.mid - 36; r.s1 = r.mid + 38; });
+    /* the brand has passed the camera by here */
+    heroEnd = sOf(-6) * 0.86;
+    inside = [sOf(0), sOf(20), sOf(60), sOf(90)];
+    /* one line at a time: each leaves as the next arrives */
+    beats.forEach((b) => {
+      const r = rooms.find((x) => x.name === b.name);
+      [b.s0, b.s1] = r ? [r.s0, r.s1] : { door: [Math.max(heroEnd - 4, sOf(-2)), sOf(66)], stairs: [sOf(262), sOf(346)], film: [sOf(530), flyEnd - 4] }[b.name];
+    });
   };
-
-  /* the brand has passed the camera by here */
-  const heroEnd = sOf(-6) * 0.86;
-  const inside = [sOf(0), sOf(20), sOf(60), sOf(90)];
-
-  /* one line at a time: each leaves as the next arrives */
-  beats.forEach((b) => {
-    const w = wipes.find((x) => x.beat === b.name);
-    if (w) { b.s0 = w.in.s0 + 2; b.s1 = w.out.s1 + 2; }
-    else [b.s0, b.s1] = { door: [Math.max(heroEnd - 4, sOf(-2)), sOf(66)], stairs: [sOf(262), sOf(352)], film: [sOf(530), flyEnd - 4] }[b.name];
-  });
 
   const portal0 = flyEnd, morning0 = portal0 + PORTAL, shrink0 = morning0 + MORNING, track0 = shrink0 + SHRINK;
   let trackLen = 0, L = 0;
@@ -134,10 +135,7 @@ async function story() {
   let card = { x: 0, y: 0, w: 1, h: 1 }, sign = { x: 0, y: 0, w: 1 }, slot = { x: 0, y: 0, w: 1 };
   let timeKeys = [];
   const state = { s: 0, target: 0, v: 0 };
-  const plan = {
-    segs, portal0, morning0, shrink0, track0, flyEnd, heroEnd,
-    wipes: wipes.map((w) => [w.in.s0, w.out.s1, w.beat]), beats: beats.map((b) => [b.name, b.s0, b.s1])
-  };
+  const plan = { portal0, morning0, shrink0, track0, flyEnd };
   const M = (h, m) => h * 60 + m;
   const scrollPos = () => (lenis ? lenis.scroll : scrollY);
   const targetAt = (y) => Math.max(0, Math.min(L, (y - storyTop) / vh));
@@ -151,6 +149,7 @@ async function story() {
     if (want !== setName) {
       if (flight) flight.destroy();
       setName = want;
+      pace(setName);
       flight = createFlight(el.canvas, { manifest, base, set: setName, phone: touch });
       flight.seek(flightAt(state.s));
       el.canvas.classList.remove('on');
@@ -186,16 +185,16 @@ async function story() {
 
     /* anchors for the chapter list */
     const mark = (id, s) => { const m = document.getElementById(id); if (m && m.classList.contains('mark')) m.style.top = `${s * vh}px`; };
-    beats.forEach((b) => { const w = wipes.find((x) => x.beat === b.name); mark(b.name, w ? w.hold.s0 + HOLD * 0.5 : Math.min(b.s1 - 14, b.s0 + 20)); });
+    beats.forEach((b) => mark(b.name, (rooms.find((r) => r.name === b.name) || { mid: Math.min(b.s1 - 14, b.s0 + 20) }).mid));
     mark('morning', morning0 + MORNING * 0.6);
     mark('moments', track0 + 8);
 
-    const at = (name, d) => { const b = beats.find((x) => x.name === name); return b ? b.s0 : d; };
-    timeKeys = [[0, M(16, 40)], [heroEnd, M(18, 0)], [at('door', 50) + 14, M(18, 40)], [at('sand', 80), M(19, 10)], [at('green', 160), M(19, 40)],
-      [at('stairs', 240), M(20, 0)], [at('living', 280), M(20, 30)], [at('kitchen', 320), M(20, 45)], [at('film', 400), M(21, 30)],
+    const from = (name) => beats.find((x) => x.name === name).s0;
+    timeKeys = [[0, M(16, 40)], [heroEnd, M(18, 0)], [from('door') + 14, M(18, 40)], [from('sand'), M(19, 10)], [from('green'), M(19, 40)],
+      [from('stairs'), M(20, 0)], [from('living'), M(20, 30)], [from('kitchen'), M(20, 45)], [from('film'), M(21, 30)],
       [flyEnd, M(23, 0)], [morning0, M(30, 20)], [track0, M(30, 45)], [L, M(31, 10)]];
 
-    Object.assign(plan, { L, trackLen, trackRun });
+    Object.assign(plan, { L, trackLen, trackRun, heroEnd, rooms: rooms.map((r) => [r.s0, r.s1, r.name]), beats: beats.map((b) => [b.name, b.s0, b.s1]) });
     /* keep the place in the story through a resize */
     state.target = targetAt(scrollY);
     if (Math.abs(state.target - wasAt) < 40) { state.s = state.target; state.v = 0; }
@@ -207,6 +206,8 @@ async function story() {
   gsap.fromTo('.boughs .br', { xPercent: 34, rotation: 11, transformOrigin: '100% 0' }, { xPercent: 0, rotation: -2, ease: 'none', scrollTrigger: { trigger: el.book, start: 'top bottom', end: 'top top', scrub: true } });
 
   const ui = initUI({ lenis, onJump: () => { ScrollTrigger.update(); snap(); flight.seek(flightAt(state.s)); } });
+
+  initPhotos({ lenis });
 
   let lastW = innerWidth, resizeTimer = 0;
   const relayout = () => { layout(); ScrollTrigger.refresh(); };
@@ -310,14 +311,18 @@ async function story() {
     }
   };
 
-  /* say so while the picture on screen is the client's own photograph */
-  const drawTag = (s) => {
-    let tag = 0;
-    for (const w of wipes) {
-      if (opened && s > w.in.s0 - 130 && s < w.out.s1 + 60) flight.loadPhoto(w.i);
-      tag = Math.max(tag, sm(w.in.s0 + IN * 0.7, w.hold.s0 + 3, s) * (1 - sm(w.hold.s1 - 1, w.out.s0 + OUT * 0.4, s)));
+  /* the client's own photograph of each room, resting at the side of the flight */
+  const drawCards = (s) => {
+    for (const r of rooms) {
+      const c = r.card, on = s > r.s0 + 4 && s < r.s1 + 2;
+      css(c, 'visibility', on ? 'visible' : 'hidden');
+      if (!on) continue;
+      const come = out3(clamp((s - r.s0 - 4) / 24)), go = smooth(clamp((s - r.s1 + 16) / 18));
+      const side = +c.dataset.x, rise = +c.dataset.y, off = 1 - come + go, d = (s - r.mid) / 38;
+      const x = side * off * c.offsetWidth * 1.35, y = rise * (1 - come) * stageH * 0.7 + rise * go * stageH * 0.7 - d * stageH * 0.03;
+      css(c, 'transform', `translate3d(${(x - px * 0.5).toFixed(1)}px,${(y - py * 0.5).toFixed(1)}px,0) rotate(${(+c.dataset.r + off * (side || 1) * 9).toFixed(2)}deg)`);
+      css(c, 'pointerEvents', come > 0.7 && go < 0.4 ? 'auto' : 'none');
     }
-    css(el.tag, 'opacity', tag.toFixed(3));
   };
 
   /* screen becomes morning; morning becomes the first card of the track */
@@ -411,13 +416,13 @@ async function story() {
   };
 
   let opened = false, rehearsal = 0;
-  const stops = [heroEnd * 0.5, heroEnd * 0.8, heroEnd + 40, portal0 + PORTAL * 0.4, portal0 + PORTAL * 0.8, morning0 + 12, morning0 + 40, shrink0 + SHRINK * 0.15, shrink0 + SHRINK * 0.5, shrink0 + SHRINK * 0.9];
+  const stops = [heroEnd * 0.5, heroEnd * 0.8, heroEnd + 40, ...rooms.flatMap((r) => [r.s0 + 12, r.mid]), portal0 + PORTAL * 0.4, portal0 + PORTAL * 0.8, morning0 + 12, morning0 + 40, shrink0 + SHRINK * 0.15, shrink0 + SHRINK * 0.5, shrink0 + SHRINK * 0.9];
   const rehearsed = { done: null };
   let airReady = false; // the mist is the first see-through picture, so it has to be there for the rehearsal
-  Promise.all(el.mists.map((n) => n.decode?.().catch(() => {}))).then(() => { airReady = true; });
+  Promise.all([...el.mists, ...$$('.real-card img')].map((n) => n.decode?.().catch(() => {}))).then(() => { airReady = true; });
   rehearsed.wait = new Promise((r) => { rehearsed.done = r; });
   let solid = false, light = false, paper = false, pale = false;
-  const wall = wipes.find((w) => w.beat === 'kitchen');
+  const wall = rooms.find((r) => r.name === 'kitchen');
   const wide = matchMedia('(min-width: 761px) and (min-aspect-ratio: 1/1) and (min-height: 521px)');
   const stiff = touch ? 13 : 5.5; // how tightly the film follows the scroll
   gsap.ticker.add((time, deltaMs) => {
@@ -460,7 +465,7 @@ async function story() {
         const indoors = sm(inside[0], inside[2], s);
         css(el.breath, 'opacity', (indoors * (0.27 + Math.sin(t * 1.7) * 0.05 + Math.sin(t * 6.1) * Math.sin(t * 2.3) * 0.04)).toFixed(3));
       }
-      drawTag(s);
+      drawCards(s);
       p = drawMorning(s, true);
     } else {
       videos.forEach((on, v) => { if (on) play(v, false); });
@@ -475,7 +480,7 @@ async function story() {
     css(el.top, 'opacity', Math.max(0.002, headIn).toFixed(3));
     const shut = headIn < 0.05;
     if (el.top.inert !== shut) el.top.inert = shut;
-    const onWall = wide.matches && live && s > wall.in.s0 + 8 && s < wall.out.s0 + 10;
+    const onWall = wide.matches && live && s > wall.s0 + 2 && s < wall.s1 - 4;
     if (onWall !== pale) { pale = onWall; el.stage.classList.toggle('pale', pale); }
     const onPale = onWall || (s > (stageW < 761 ? shrink0 + SHRINK * 0.3 : portal0 + PORTAL * 0.85) && y + 60 < footTop); // pale up top from the morning on; on phones the copy sits up there first
     if (onPale !== light) { light = onPale; el.top.classList.toggle('light', light); }
@@ -486,7 +491,7 @@ async function story() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { $$('video').forEach((v) => v.pause()); videos.clear(); } });
 
   /* debugging and QA handle */
-  window.__ch = { state, plan, sOf, snap, get flight() { return flight; } };
+  window.__ch = { state, plan, sOf, at: flightAt, snap, get flight() { return flight; } };
 
   /* --------------------------------------------------------------- loader */
   const loader = $('#loader');
@@ -511,8 +516,7 @@ async function story() {
   };
   /* while the opening is being read: fetch and decode the photographs, then let the browser paint them once unseen */
   const prepare = async () => {
-    for (const w of wipes) await flight.loadPhoto(w.i);
-    const photos = $$('.moments img, .dawn-sky img, .morning img');
+    const photos = $$('.real-card img, .moments img, .dawn-sky img, .morning img');
     photos.forEach((i) => { i.loading = 'eager'; });
     for (const i of photos) await i.decode?.().catch(() => {});
     if (state.s > portal0 - 60) return;

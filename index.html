@@ -33,7 +33,7 @@
   }, 9000);
 })();
 </script>
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=9">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -156,7 +156,24 @@
         </article>
       </div>
 
-      <p class="real-tag">The real room</p>
+      <div class="real-cards">
+        <button class="real-card" type="button" data-room="sand" data-x="1" data-y="0" data-r="2" data-full="assets/img/sand.webp" data-alt="The first bedroom: a bed with a sand-coloured cover on a black iron frame, beside a curtained window" aria-label="The real room: open the photo of the first bedroom">
+          <img src="assets/img/sand-s.webp" alt="" width="900" height="641" fetchpriority="low">
+          <span>The real room <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2 9 7M6.5 14H2V9.5M2 14l5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="real-card" type="button" data-room="green" data-x="0" data-y="-1" data-r="-2" data-full="assets/img/green.webp" data-alt="The second bedroom: a wide bed with a green cover between long curtains, with a lamp beside it" aria-label="The real room: open the photo of the second bedroom">
+          <img src="assets/img/green-s.webp" alt="" width="900" height="675" fetchpriority="low">
+          <span>The real room <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2 9 7M6.5 14H2V9.5M2 14l5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="real-card" type="button" data-room="living" data-x="-1" data-y="0" data-r="-2.5" data-full="assets/img/living.webp" data-alt="Living room with a cushioned sofa, armchairs, a low table and wood-panelled walls" aria-label="The real room: open the photo of the living room">
+          <img src="assets/img/living-s.webp" alt="" width="900" height="635" fetchpriority="low">
+          <span>The real room <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2 9 7M6.5 14H2V9.5M2 14l5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="real-card" type="button" data-room="kitchen" data-x="1" data-y="0" data-r="2" data-full="assets/img/table.webp" data-alt="Dining table for four beside the kitchen counter" aria-label="The real room: open the photo of the kitchen table">
+          <img src="assets/img/table-s.webp" alt="" width="900" height="675" fetchpriority="low">
+          <span>The real room <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2H14v4.5M14 2 9 7M6.5 14H2V9.5M2 14l5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
 
       <div class="dawn-sky" aria-hidden="true">
         <picture><source media="(max-aspect-ratio: 1/1)" srcset="assets/sky/backdrop-dawn-m.webp"><img src="assets/sky/backdrop-dawn.webp" alt="" loading="lazy"></picture>
@@ -278,6 +295,11 @@
   </section>
 </main>
 
+<dialog id="photo" aria-label="The real room">
+  <figure><img alt=""><figcaption>The real room, by @cozyhavenhomestay</figcaption></figure>
+  <button class="shut" type="button" aria-label="Close the photo"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+</dialog>
+
 <nav class="phonebar" aria-label="Book">
   <a class="btn" href="#book">Check your dates</a>
   <a class="call" href="tel:+919330830527" aria-label="Call 93308 30527"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.6h2.6l1.4 4.2-2 1.5a12 12 0 0 0 6.1 6.1l1.5-2 4.2 1.4v2.6a2 2 0 0 1-2.2 2A16.4 16.4 0 0 1 4.6 5.8a2 2 0 0 1 2-2.2z"/></svg></a>
@@ -289,6 +311,6 @@
 <script src="vendor/gsap.min.js"></script>
 <script src="vendor/ScrollTrigger.min.js"></script>
 <script src="vendor/lenis.min.js"></script>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=9"></script>
 </body>
 </html>

@@ -110,7 +110,7 @@ html.loading #loader, html.motion #loader.leaving { display: block; position: fi
 .stage { padding: 0 var(--pad); }
 .flight, .story .hero, .beat, .morning { max-width: 1100px; margin-inline: auto; }
 .flight .poster { display: block; height: min(86vh, 62vw); min-height: 420px; object-fit: cover; object-position: 50% 40%; margin-inline: calc(var(--pad) * -1); width: calc(100% + var(--pad) * 2); max-width: none; }
-#fly, .breath, .real-tag, .dawn-sky, .mark, .morning-air, .ph-terrace, .wash, .traveller { display: none; }
+#fly, .breath, .real-cards, .dawn-sky, .mark, .morning-air, .ph-terrace, .wash, .traveller { display: none; }
 .story .hero { padding-top: 44px; }
 .hero h1 { width: min(100%, 760px); }
 .tagline { font-family: var(--serif); font-size: clamp(2rem, 4vw, 3.6rem); line-height: 1.04; letter-spacing: -.018em; margin-top: 30px; }
@@ -230,13 +230,33 @@ html.motion #fly.on { opacity: 1; }
 .stage.unseen .dawn-sky, .stage.unseen .morning, .stage.unseen .moments { visibility: visible !important; opacity: .004 !important; }
 .stage.unseen .mist, .stage.unseen .sky-mist { transform: none !important; bottom: 0; opacity: 1 !important; visibility: visible !important; }
 .stage.unseen .tea { transform: rotate(3deg) !important; visibility: visible !important; }
+.stage.unseen .real-card { visibility: visible !important; opacity: .004 !important; pointer-events: none !important; }
 .stage.unseen .portal { visibility: visible !important; opacity: 1 !important; }
 /* the real lane photo lies over the first frame until the camera moves */
 html.motion .flight .poster { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 0; margin: 0; object-fit: cover; object-position: 50% 40%; transform: scale(1.04); transform-origin: 62% 58%; will-change: transform, opacity; }
 html.motion .breath { display: block; position: absolute; inset: 0; z-index: 2; background: radial-gradient(75% 70% at 62% 52%, rgb(255 190 110 / .5), transparent 70%); mix-blend-mode: soft-light; opacity: 0; }
 
-/* real photos sweep through the flight on a wide, soft edge */
-html.motion .real-tag { display: block; position: absolute; z-index: 5; margin: 0; right: var(--pad); bottom: calc(var(--under) + 9svh); font-family: var(--serif); font-size: clamp(1.2rem, 1.9vw, 1.75rem); white-space: nowrap; padding: 8px 20px 10px; background: rgb(20 26 17 / .74); border-bottom: 2px solid var(--tan); opacity: 0; pointer-events: none; }
+/* the client's own photos: prints that rest at the side of the flight, and open when pressed */
+html.motion .real-cards { display: block; position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.real-card { --lift: 0; position: absolute; display: block; width: min(25vw, 46svh); padding: 9px 9px 0; border: 0; border-radius: 3px; background: var(--cream); color: var(--olive); cursor: pointer; visibility: hidden; will-change: transform; box-shadow: 0 1px 0 rgb(255 255 255 / .5) inset, 0 34px 60px -22px rgb(8 11 5 / .75), 0 8px 18px -8px rgb(8 11 5 / .45); transition: scale .5s var(--spring); -webkit-tap-highlight-color: transparent; }
+.real-card img { width: 100%; height: auto; border-radius: 1px; }
+.real-card span { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 4px 2px; font: 400 clamp(1.02rem, 1.35vw, 1.28rem)/1 var(--serif); letter-spacing: -.01em; }
+.real-card svg { width: 16px; height: 16px; flex: none; transition: scale .5s var(--spring); }
+@media (hover: hover) { .real-card:hover { scale: 1.045; } .real-card:hover svg { scale: 1.25; } }
+.real-card:active { scale: .98; }
+.real-card { right: var(--pad); top: 17svh; }
+.real-card[data-room="living"] { right: auto; left: var(--pad); top: 16svh; }
+
+/* the same photo, opened */
+#photo { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: var(--cream); overflow: hidden; overscroll-behavior: contain; }
+#photo:not([open]) { display: none; }
+#photo::backdrop { background: rgb(14 19 10 / .955); opacity: var(--veil, 0); }
+#photo figure { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; }
+#photo img { width: auto; height: auto; max-width: 92vw; max-height: 78dvh; border-radius: 2px; }
+#photo figcaption { font: 400 clamp(1.05rem, 1.5vw, 1.35rem)/1.3 var(--serif); padding: 0 20px; text-align: center; }
+#photo .shut { position: absolute; right: max(16px, env(safe-area-inset-right)); top: max(16px, env(safe-area-inset-top)); width: 52px; height: 52px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--cream); color: var(--olive); cursor: pointer; transition: scale .5s var(--spring); }
+#photo .shut svg { width: 18px; height: 18px; }
+@media (hover: hover) { #photo .shut:hover { scale: 1.08; } }
 
 /* hero: the brand, large, over the lane */
 html.motion .story .hero, html.motion .beats, html.motion .beat { position: absolute; inset: 0; max-width: none; margin: 0; pointer-events: none; }
@@ -270,11 +290,11 @@ html.motion .beat[data-beat="stairs"] .w:nth-child(4) { margin-left: 2.7em; }
 
 /* wide screens: the kitchen line sits on the bare wall, in ink, clear of the table */
 @media (min-width: 761px) and (min-aspect-ratio: 1/1) and (min-height: 521px) {
-  html.motion .beat[data-beat="kitchen"] { justify-content: flex-start; padding: 23svh 0 0 14.5vw; color: var(--olive); }
+  html.motion .beat[data-beat="kitchen"] { justify-content: flex-start; padding: 23svh 0 0 7.6vw; color: var(--olive); }
   html.motion .beat[data-beat="kitchen"]::before { content: none; }
   html.motion .beat[data-beat="kitchen"] .copy { text-shadow: none; }
-  html.motion .beat[data-beat="kitchen"] h2 { max-width: 4.2em; font-size: min(6.4vw, 13vh); }
-  html.motion .beat[data-beat="kitchen"] .lede { max-width: 19em; }
+  html.motion .beat[data-beat="kitchen"] h2 { max-width: 4.2em; font-size: min(5.6vw, 12vh); }
+  html.motion .beat[data-beat="kitchen"] .lede { max-width: 15em; }
 }
 
 /* the dawn sky the terrace settles onto, which pales into the booking page */
@@ -366,7 +386,8 @@ html.touch .grain { animation: none; }
   html.motion .beat { padding-bottom: calc(var(--under) + 106px); }
   html.motion .beat::before, html.motion .beat[data-beat]::before { background: linear-gradient(to top, rgb(13 18 9 / .9), rgb(13 18 9 / .64) 24%, transparent 48%); }
   html.motion .beat[data-beat="stairs"] { justify-content: flex-end; padding-top: 0; }
-  html.motion .real-tag { top: 13svh; bottom: auto; right: auto; left: 50%; translate: -50% 0; }
+  .real-card { width: min(46vw, 30svh); top: 13svh; padding: 6px 6px 0; }
+  .real-card[data-room="living"] { top: 13svh; }
   html.motion .morning-copy { bottom: auto; top: 14svh; right: var(--pad); }
   html.motion .portal::after { background: linear-gradient(to bottom, rgb(16 22 14 / .75), rgb(16 22 14 / .45) 30%, transparent 52%), linear-gradient(to top, rgb(16 22 14 / .55), transparent 30%); }
   html.motion .tea { width: 62vw; right: 9vw; bottom: calc(var(--under) + 100px); }
@@ -402,6 +423,7 @@ html.touch .grain { animation: none; }
   html.motion .beat[data-beat="stairs"] h2 { font-size: 11vh; }
   html.motion .morning-copy { top: auto; bottom: calc(var(--under) + 9svh); }
   html.motion .tea { width: 24vw; bottom: calc(var(--under) + 6svh); }
-  html.motion .real-tag { top: 18svh; bottom: auto; }
+  .real-card { width: 25vw; top: 20svh; padding: 6px 6px 0; }
+  .real-card[data-room="living"] { width: 21vw; top: 18svh; }
   html.motion .m-line { font-size: 10vh; margin-top: 30svh; }
 }
